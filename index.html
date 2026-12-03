@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dagens spotpris</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --text: #1b1f24; --muted: #5f6b7a; --line: #e3e7ec;
+    --accent: #2563eb; --low: #16a34a; --mid: #d97706; --high: #dc2626; --now: #1b1f24;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1216; --card: #171b21; --text: #e8ecf1; --muted: #93a0b0; --line: #2a3039;
+      --accent: #60a5fa; --low: #22c55e; --mid: #f59e0b; --high: #f87171; --now: #e8ecf1;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1000px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 1.6rem; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 20px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--card); }
+  .seg button, .btn { border: 0; background: transparent; color: var(--text); padding: 7px 12px; font: inherit; cursor: pointer; }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+  .btn { border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
+  .btn:disabled { opacity: .4; cursor: default; }
+  .datebox { display: inline-flex; align-items: center; gap: 6px; }
+  .datebox span { min-width: 150px; text-align: center; font-weight: 600; }
+  label.chk { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 20px; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .stat .k { color: var(--muted); font-size: .85rem; }
+  .stat .v { font-size: 1.6rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .stat .v small { font-size: .85rem; font-weight: 500; color: var(--muted); }
+  .stat .t { color: var(--muted); font-size: .8rem; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 20px; }
+  .chart { position: relative; }
+  svg { display: block; width: 100%; height: auto; }
+  svg text { fill: var(--muted); font-size: 11px; }
+  .grid { stroke: var(--line); }
+  rect.bar { cursor: pointer; }
+  rect.bar.past { opacity: .45; }
+  rect.bar.now { stroke: var(--now); stroke-width: 2; }
+  .tip { position: absolute; pointer-events: none; background: var(--text); color: var(--bg);
+         padding: 6px 10px; border-radius: 6px; font-size: .85rem; white-space: nowrap; display: none;
+         transform: translate(-50%, -110%); font-variant-numeric: tabular-nums; }
+  .legend { display: flex; gap: 16px; color: var(--muted); font-size: .85rem; margin-top: 8px; flex-wrap: wrap; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 500; font-size: .85rem; }
+  td.num, th.num { text-align: right; }
+  tr.now td { font-weight: 700; background: color-mix(in srgb, var(--accent) 12%, transparent); }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; }
+  .msg { padding: 40px 0; text-align: center; color: var(--muted); }
+  footer { color: var(--muted); font-size: .8rem; }
+  footer a { color: inherit; }
+  @media (max-width: 640px) {
+    .stats { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Dagens spotpris</h1>
+  <p class="sub">Elpris per kWh från Nord Pool, exklusive nätavgift och elskatt.</p>
+
+  <div class="controls">
+    <div class="seg" id="zones" role="group" aria-label="Elområde">
+      <button data-zone="SE1">SE1 Luleå</button>
+      <button data-zone="SE2">SE2 Sundsvall</button>
+      <button data-zone="SE3">SE3 Stockholm</button>
+      <button data-zone="SE4">SE4 Malmö</button>
+    </div>
+    <div class="datebox">
+      <button class="btn" id="prev" aria-label="Föregående dag">‹</button>
+      <span id="dateLabel"></span>
+      <button class="btn" id="next" aria-label="Nästa dag">›</button>
+      <button class="btn" id="today">Idag</button>
+    </div>
+    <div class="seg" id="res" role="group" aria-label="Upplösning">
+      <button data-res="15">15 min</button>
+      <button data-res="60">Timme</button>
+    </div>
+    <label class="chk"><input type="checkbox" id="vat"> Inkl. moms (25 %)</label>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><div class="k">Just nu</div><div class="v" id="sNow">–</div><div class="t" id="sNowT">&nbsp;</div></div>
+    <div class="stat"><div class="k">Lägst</div><div class="v" id="sMin">–</div><div class="t" id="sMinT">&nbsp;</div></div>
+    <div class="stat"><div class="k">Högst</div><div class="v" id="sMax">–</div><div class="t" id="sMaxT">&nbsp;</div></div>
+    <div class="stat"><div class="k">Snitt</div><div class="v" id="sAvg">–</div><div class="t">hela dygnet</div></div>
+  </div>
+
+  <div class="card chart">
+    <div id="chartWrap"></div>
+    <div class="tip" id="tip"></div>
+    <div class="legend">
+      <span><i style="background:var(--low)"></i>Billigast tredjedelen</span>
+      <span><i style="background:var(--mid)"></i>Mellan</span>
+      <span><i style="background:var(--high)"></i>Dyrast tredjedelen</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <table>
+      <thead><tr><th>Tid</th><th class="num">öre/kWh</th><th class="num">kr/kWh</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+
+  <footer>Data: <a href="https://www.elprisetjustnu.se" target="_blank" rel="noopener">Elpriset just nu.se</a>. Morgondagens priser publiceras normalt runt kl. 13.</footer>
+</main>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const store = {
+    get(k, d) { try { return localStorage.getItem(k) ?? d; } catch { return d; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch {} }
+  };
+
+  const state = {
+    zone: store.get('zone', 'SE3'),
+    res: store.get('res', '15'),
+    vat: store.get('vat', '0') === '1',
+    date: startOfDay(new Date()),
+    data: null
+  };
+
+  function startOfDay(d) { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; }
+  function addDays(d, n) { const x = new Date(d); x.setDate(x.getDate() + n); return x; }
+  const pad = n => String(n).padStart(2, '0');
+  const hm = d => pad(d.getHours()) + ':' + pad(d.getMinutes());
+  const ore = v => (v * 100 * (state.vat ? 1.25 : 1));
+  const fmt = (v, dec = 1) => v.toLocaleString('sv-SE', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+
+  async function load() {
+    const d = state.date;
+    const url = `https://www.elprisetjustnu.se/api/v1/prices/${d.getFullYear()}/${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${state.zone}.json`;
+    $('dateLabel').textContent = d.toLocaleDateString('sv-SE', { weekday: 'short', day: 'numeric', month: 'long' });
+    $('next').disabled = d >= addDays(startOfDay(new Date()), 1);
+    $('chartWrap').innerHTML = '<div class="msg">Hämtar priser…</div>';
+    $('rows').innerHTML = '';
+    try {
+      const r = await fetch(url);
+      if (r.status === 404) throw new Error('Priserna för den här dagen är inte publicerade än.');
+      if (!r.ok) throw new Error('Kunde inte hämta priser (' + r.status + ').');
+      state.data = (await r.json()).map(p => ({ start: new Date(p.time_start), end: new Date(p.time_end), sek: p.SEK_per_kWh }));
+      render();
+    } catch (e) {
+      state.data = null;
+      $('chartWrap').innerHTML = `<div class="msg">${e.message}</div>`;
+      ['sNow', 'sMin', 'sMax', 'sAvg'].forEach(id => $(id).textContent = '–');
+      ['sNowT', 'sMinT', 'sMaxT'].forEach(id => $(id).innerHTML = '&nbsp;');
+    }
+  }
+
+  function series() {
+    if (state.res === '15') return state.data;
+    const byHour = new Map();
+    for (const p of state.data) {
+      const k = p.start.getHours() + '|' + p.start.toDateString();
+      if (!byHour.has(k)) byHour.set(k, { start: p.start, end: p.end, sum: 0, n: 0 });
+      const h = byHour.get(k); h.sum += p.sek; h.n++; h.end = p.end;
+    }
+    return [...byHour.values()].map(h => ({ start: h.start, end: h.end, sek: h.sum / h.n }));
+  }
+
+  function render() {
+    const pts = series().map(p => ({ ...p, v: ore(p.sek) }));
+    const now = new Date();
+    const sorted = [...pts].map(p => p.v).sort((a, b) => a - b);
+    const t1 = sorted[Math.floor(sorted.length / 3)], t2 = sorted[Math.floor(sorted.length * 2 / 3)];
+    const color = v => v < t1 ? 'var(--low)' : v < t2 ? 'var(--mid)' : 'var(--high)';
+    const unit = ' <small>öre</small>';
+
+    const min = pts.reduce((a, b) => b.v < a.v ? b : a);
+    const max = pts.reduce((a, b) => b.v > a.v ? b : a);
+    const avg = pts.reduce((s, p) => s + p.v, 0) / pts.length;
+    const cur = pts.find(p => p.start <= now && now < p.end);
+
+    $('sNow').innerHTML = cur ? fmt(cur.v) + unit : '–';
+    $('sNowT').textContent = cur ? `${hm(cur.start)}–${hm(cur.end)}` : 'ej denna dag';
+    $('sMin').innerHTML = fmt(min.v) + unit; $('sMinT').textContent = `${hm(min.start)}–${hm(min.end)}`;
+    $('sMax').innerHTML = fmt(max.v) + unit; $('sMaxT').textContent = `${hm(max.start)}–${hm(max.end)}`;
+    $('sAvg').innerHTML = fmt(avg) + unit;
+
+    // Chart
+    const W = 960, H = 320, L = 44, R = 8, T = 12, B = 26;
+    const lo = Math.min(0, sorted[0]), hi = Math.max(sorted[sorted.length - 1], 1);
+    const step = niceStep((hi - lo) / 5);
+    const yMin = Math.floor(lo / step) * step, yMax = Math.ceil(hi / step) * step;
+    const y = v => T + (H - T - B) * (1 - (v - yMin) / (yMax - yMin));
+    const bw = (W - L - R) / pts.length, gap = Math.max(1, bw * 0.15);
+    let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Spotpris per ${state.res === '15' ? 'kvart' : 'timme'}">`;
+    for (let g = yMin; g <= yMax + 1e-9; g += step) {
+      s += `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(g)}" y2="${y(g)}"/>`;
+      s += `<text x="${L - 6}" y="${y(g) + 4}" text-anchor="end">${fmt(g, 0)}</text>`;
+    }
+    pts.forEach((p, i) => {
+      const x = L + i * bw + gap / 2, y0 = y(0), y1 = y(p.v);
+      const cls = ['bar', p.end <= now ? 'past' : '', p === cur ? 'now' : ''].join(' ');
+      s += `<rect class="${cls}" data-i="${i}" x="${x}" y="${Math.min(y0, y1)}" width="${bw - gap}" height="${Math.max(1, Math.abs(y1 - y0))}" fill="${color(p.v)}" rx="1"/>`;
+      if (p.start.getMinutes() === 0 && p.start.getHours() % 3 === 0)
+        s += `<text x="${L + i * bw}" y="${H - 8}">${pad(p.start.getHours())}</text>`;
+    });
+    s += '</svg>';
+    $('chartWrap').innerHTML = s;
+
+    const svg = $('chartWrap').querySelector('svg'), tip = $('tip');
+    svg.addEventListener('mousemove', e => {
+      const i = e.target.dataset?.i;
+      if (i === undefined) { tip.style.display = 'none'; return; }
+      const p = pts[i], box = $('chartWrap').parentElement.getBoundingClientRect();
+      tip.textContent = `${hm(p.start)}–${hm(p.end)}  ${fmt(p.v)} öre/kWh`;
+      tip.style.left = (e.clientX - box.left) + 'px';
+      tip.style.top = (e.clientY - box.top) + 'px';
+      tip.style.display = 'block';
+    });
+    svg.addEventListener('mouseleave', () => tip.style.display = 'none');
+
+    // Table
+    $('rows').innerHTML = pts.map(p =>
+      `<tr class="${p === cur ? 'now' : ''}"><td><span class="dot" style="background:${color(p.v)}"></span>${hm(p.start)}–${hm(p.end)}</td>` +
+      `<td class="num">${fmt(p.v)}</td><td class="num">${fmt(p.v / 100, 3)}</td></tr>`).join('');
+  }
+
+  function niceStep(raw) {
+    const p = Math.pow(10, Math.floor(Math.log10(raw || 1)));
+    const n = raw / p;
+    return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * p;
+  }
+
+  function syncButtons() {
+    document.querySelectorAll('#zones button').forEach(b => b.setAttribute('aria-pressed', b.dataset.zone === state.zone));
+    document.querySelectorAll('#res button').forEach(b => b.setAttribute('aria-pressed', b.dataset.res === state.res));
+    $('vat').checked = state.vat;
+  }
+
+  $('zones').addEventListener('click', e => {
+    const z = e.target.dataset.zone; if (!z) return;
+    state.zone = z; store.set('zone', z); syncButtons(); load();
+  });
+  $('res').addEventListener('click', e => {
+    const r = e.target.dataset.res; if (!r) return;
+    state.res = r; store.set('res', r); syncButtons(); if (state.data) render();
+  });
+  $('vat').addEventListener('change', e => {
+    state.vat = e.target.checked; store.set('vat', state.vat ? '1' : '0'); if (state.data) render();
+  });
+  $('prev').addEventListener('click', () => { state.date = addDays(state.date, -1); load(); });
+  $('next').addEventListener('click', () => { state.date = addDays(state.date, 1); load(); });
+  $('today').addEventListener('click', () => { state.date = startOfDay(new Date()); load(); });
+
+  // Uppdatera "just nu" varje minut
+  setInterval(() => { if (state.data) render(); }, 60000);
+
+  syncButtons();
+  load();
+})();
+</script>
+</body>
+</html>
